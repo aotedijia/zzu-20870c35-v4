@@ -3,143 +3,151 @@ name: academic-talk-organizer
 description: Organize scientific papers and research materials into audience- and time-budgeted academic presentations (.pptx) with explicit presentation goals, mathematical per-slide pacing, main-deck vs. backup-slide triage logs, claim-evidence strength calibration, overclaim & numeric-fidelity guards, 4-axis Q&A defense packs, true template inheritance, LibreOffice PDF/PNG rendering, and 15-point automated auditing.
 ---
 
-# Audience- & Time-Budgeted Academic Talk Organizer
+# Audience- & Time-Budgeted Academic Talk Organizer (`academic-talk-organizer`)
 
-Use this skill to turn scientific papers, experimental summaries, or existing slides into stage-ready, evidence-grounded academic presentations tailored to a specific **presentation goal**, **audience profile** (`group_meeting`, `peer_conference`, `thesis_defense`, `grant_review`, `interdisciplinary`), **talk duration**, and **target `.pptx` template**, complete with auditable triage logs and 4-axis Q&A defense preparation.
+Organize scientific papers, experimental summaries, or existing slides into stage-ready, evidence-grounded academic presentations tailored to an explicit **presentation goal**, **audience profile** (`group_meeting`, `peer_conference`, `thesis_defense`, `grant_review`, `interdisciplinary`), **talk duration**, and **target `.pptx` template**, complete with mathematical pacing, main-vs-backup triage logs, and 4-axis Q&A defense packs.
+
+## Core Scientific & Presentation Integrity Rules (Mandatory)
+
+1. **Read actual input files first — never invent facts, figures, or claims.** Inspect `/input/case.json`, `/input/task.md`, primary source PDF/MD/CSV files, and any `.pptx` template/starting deck before planning. Every metric and figure citation must match source materials verbatim.
+2. **Strict audience & time-budget alignment.** Main slides must sum to `duration_minutes * 60` within `+/-15%` and match the audience's prior knowledge; backup slides carry `0` main-clock seconds, and every inclusion/demotion/omission decision is recorded in `selection_triage_log.json`.
+3. **Evidence-strength calibration & zero overclaiming.** Tag every slide claim with calibrated `evidence_strength` and exact `source_refs`; never escalate correlation, small-N pilot data, or simulation into absolute proof (`validate_talk_plan.py` enforces overclaim & numeric guards).
+4. **4-axis Q&A defense closure & non-duplicative notes.** Cover `>= 3` Q&A axes (`mechanism`, `data_stats`, `baselines`, `limitations_scope`) in `qa_defense_pack.json` linked to main/backup slides, and write distinct 3-part `speaker_notes` (`transition`, `emphasis`, `qa_backup`) with pacing timestamps.
+5. **True template inheritance & visual refinement (64 requests / 900s).** Build directly onto `/input/<template.pptx>` preserving Slide Masters, Layouts, `a:clrScheme`, `a:fontScheme` (+ CJK `<a:ea>`), WCAG contrast, and footer safe zones. Persist complete deliverables under `/app/output` early, inspect `pptx_audit.json` **and** rendered `slides_png/*.png`, then fix any `FAIL` or visual/pacing defect before finalizing. Never write inside `$SKILL_DIR`.
 
 ## Quick Mode Decision Table
 
-Inspect `/input/case.json`, `/input/task.md`, and source materials first, then pick the matching path:
-
-| Case Requirement | Mode | Primary Script Chain |
+| Case Requirement | Primary Pipeline | Key Deliverables |
 |---|---|---|
-| Paper/notes + specified audience, duration, goal & target `.pptx` template → organize new talk | **Mode A — Goal/Audience/Time-Budgeted Deck** | `env_and_input_probe.py` → `inspect_pptx_template.py` → `extract_paper_assets.py` → `plan_talk_pacing.py` → author `talk_plan.json` → `validate_talk_plan.py` → `build_deck.py --template --out-triage --out-qa` → `render_and_audit_pptx.py --template --qa-pack --triage-log` → `build_result_json.py` |
-| Existing starting `.pptx` deck → tighten pacing, reframe audience, adjust notes/Q&A, or fix specific slides | **Mode B — Audience/Pacing Revision** | `env_and_input_probe.py` → `inspect_pptx_template.py` → `plan_talk_pacing.py` → `edit_pptx.py` → `render_and_audit_pptx.py --template` → `build_result_json.py --changelog-json` |
+| **A. Goal/Audience/Time-Budgeted New Talk** (paper/notes + audience + duration + template) | `inspect_pptx_template.py` + `extract_paper_assets.py` -> `plan_talk_pacing.py` -> `validate_talk_plan.py` -> `build_deck.py --template --out-triage --out-qa` -> `render_and_audit_pptx.py --template --qa-pack --triage-log` | `presentation.pptx`, `presentation.pdf`, `slides_png/*.png`, `pacing_plan.json`, `slide_evidence_map.json`, `selection_triage_log.json`, `qa_defense_pack.json`, `pptx_audit.json` |
+| **B. Audience / Pacing Revision on Existing Deck** (starting `.pptx`) | `inspect_pptx_template.py` -> `plan_talk_pacing.py` -> `edit_pptx.py` -> `render_and_audit_pptx.py --template` | `presentation.pptx`, `presentation.pdf`, `pacing_plan.json`, `change_log.json`, `pptx_audit.json` |
+
+## Skill Paths
+
+```bash
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
+```
+
+Workspace: `/app/work`. Final deliverables: `/app/output`.
 
 ---
 
-## Step-by-Step Execution Workflow
+## Step-by-Step Execution Playbook
 
-All commands run relative to `<SKILL_DIR>` (e.g. `/skills/weekly-skill` in Harbor).
-- **Harbor Runtime Paths**: Read original inputs from `/input/case.json` and `/input/task.md` (plus actual `.pdf`/`.pptx`/`.csv` files under `/input`); keep scratch artifacts in `/app/work`; write final deliverables (`.pptx`, `.pdf`, `slides_png/`, `pacing_plan.json`, `slide_evidence_map.json`, `selection_triage_log.json`, `qa_defense_pack.json`, `pptx_audit.json`, `result.json`) under `/app/output`. Never write inside `<SKILL_DIR>`.
-- **Budget Discipline**: Finish Steps 1–6 cleanly to persist valid deliverables under `/app/output` early, then spend remaining turns resolving any `FAIL` or high-impact audit warnings.
+### Step 0: Probe Environment, Input Contract, Fonts & LibreOffice
 
-### Step 1 — Probe Runtime Environment & Input Files
 ```bash
-python <SKILL_DIR>/scripts/env_and_input_probe.py \
-  --input-dir <INPUT_DIR> \
-  --work-dir <WORK_DIR> \
-  --output-dir <OUTPUT_DIR> \
-  --out <WORK_DIR>/env_probe.json
+python3 "$SKILL_DIR"/scripts/env_and_input_probe.py \
+  --input-dir /input \
+  --work-dir /app/work \
+  --output-dir /app/output \
+  --out /app/work/env_probe.json
 ```
 
-### Step 2 — Inspect Target Template (and Starting Deck if Present)
-```bash
-python <SKILL_DIR>/scripts/inspect_pptx_template.py \
-  --pptx <TARGET_TEMPLATE_PPTX> \
-  --out <WORK_DIR>/template_profile.json
-```
+Read `case_id`, `output_contract`, required output filenames, audience/duration/slide constraints, input files, installed fonts, and LibreOffice availability.
 
-### Step 3 — Extract Source Material Evidence
-Extract verbatim text, headings, figure/table captions, native PDF tables, embedded images, and (if cropping original figures) ≥200 DPI panels (`--crop-box "page:x0,y0,x1,y1:fig.png"`):
+### Step 1: Inspect Template, Extract Paper Evidence & Compute Pacing Plan
 
 ```bash
-python <SKILL_DIR>/scripts/extract_paper_assets.py \
-  --file <SOURCE_PAPER_PDF_OR_MD> \
-  --render-pages-dir <WORK_DIR>/paper_pages \
-  --extract-images-dir <WORK_DIR>/paper_images \
-  --out <WORK_DIR>/paper_extracted.json
-```
+# 1a. Inspect target .pptx template (or starting deck)
+python3 "$SKILL_DIR"/scripts/inspect_pptx_template.py \
+  --pptx /input/<template.pptx> \
+  --out /app/work/template_profile.json
 
-### Step 4 — Compute Audience- & Duration-Calibrated Pacing Plan
-Compute exact section time weights, main-slide count, backup-slide count, speaking-rate budgets, jargon policy, and priority Q&A axes:
+# 1b. Extract verbatim text, headings, Figure/Table captions, native tables & images
+python3 "$SKILL_DIR"/scripts/extract_paper_assets.py \
+  --file /input/<source_paper.pdf> \
+  --render-pages-dir /app/work/paper_pages \
+  --extract-images-dir /app/work/paper_images \
+  --out /app/work/paper_extracted.json
 
-```bash
-python <SKILL_DIR>/scripts/plan_talk_pacing.py \
+# 1c. Compute audience- & duration-calibrated section time weights & slide counts
+python3 "$SKILL_DIR"/scripts/plan_talk_pacing.py \
   --audience <group_meeting|peer_conference|thesis_defense|grant_review|interdisciplinary> \
   --duration-minutes <MINUTES> \
   --goal "<Verifiable presentation goal>" \
-  --paper-extracted <WORK_DIR>/paper_extracted.json \
-  --out <OUTPUT_DIR>/pacing_plan.json
+  --paper-extracted /app/work/paper_extracted.json \
+  --out /app/output/pacing_plan.json
 ```
-*(Optional: add `--min-slides N` / `--max-slides M` if the prompt fixes an exact slide count.)*
+*(Optional: add `--crop-box "page:x0,y0,x1,y1:fig.png"` in Step 1b to crop original vector figures at >= 200 DPI; add `--min-slides N` / `--max-slides M` in Step 1c if the prompt fixes slide counts.)*
 
-### Step 5A — Mode A: Author, Validate & Build Talk (`main` + `backup` Slides)
-1. Author `<WORK_DIR>/talk_plan.json` following [references/talk_plan_template.json](references/talk_plan_template.json) and [references/presentation_organization_rules.md](references/presentation_organization_rules.md):
-   - Assign `deck_tier` (`main` vs. `backup`), `narrative_role`, `allocated_seconds` (`0` for backup slides), `evidence_strength`, calibrated single `claim`, ≤ 5 speakable bullets, 3-part non-duplicative speaker notes, and exact `source_refs`.
-   - Record every inclusion/demotion/omission in `triage_decisions` (`kept_main`, `moved_backup`, `omitted`) and cover ≥ 3 Q&A axes (`mechanism`, `data_stats`, `baselines`, `limitations_scope`) in `qa_defense_pack`.
-2. Validate pacing budget, speaking rate, **overclaim guard**, **numeric/figure fidelity**, triage log, and Q&A coverage (exits `0` on warnings, `1` only on fatal schema/missing-asset errors):
+### Step 2: Build Audience-Tailored Talk (Mode A) or Revise Existing Deck (Mode B)
+
+#### Mode A: Author `talk_plan.json`, Validate & Build Main + Backup Deck
+
+1. **Author `/app/work/talk_plan.json`** per [references/talk_plan_template.json](references/talk_plan_template.json) and [references/presentation_organization_rules.md](references/presentation_organization_rules.md):
+   - Top-level: `case_id`, `deck_title`, `audience`, `duration_minutes`, `presentation_goal`, `slides[]`, `triage_decisions[]` (`kept_main`/`moved_backup`/`omitted` + `reason`), `qa_defense_pack[]` (`axis`: `mechanism`|`data_stats`|`baselines`|`limitations_scope`, `question`, `answer`, `linked_slide`).
+   - Per slide: `deck_tier` (`main`|`backup`), `section`, `narrative_role`, `allocated_seconds` (`0` for backup), `evidence_strength`, `layout_type` (`title`, `content`, `two_column`, `figure_focus`, `table_slide`), `title`, `claim`, `<= 5` `bullets` (or `left_bullets`/`right_bullets`), optional `figure`/`table`, 3-part `speaker_notes`, and `source_refs[]`.
+
+2. **Validate pacing budget, overclaim guard, numeric fidelity, triage & Q&A coverage** (exits `0` on warnings, `1` only on fatal errors):
 
 ```bash
-python <SKILL_DIR>/scripts/validate_talk_plan.py \
-  --spec <WORK_DIR>/talk_plan.json \
-  --paper-extracted <WORK_DIR>/paper_extracted.json \
-  --template-profile <WORK_DIR>/template_profile.json \
-  --out <WORK_DIR>/talk_plan_validation.json
+python3 "$SKILL_DIR"/scripts/validate_talk_plan.py \
+  --spec /app/work/talk_plan.json \
+  --paper-extracted /app/work/paper_extracted.json \
+  --template-profile /app/work/template_profile.json \
+  --out /app/work/talk_plan_validation.json
 ```
 
-3. Build the editable `.pptx` directly on `<TARGET_TEMPLATE_PPTX>` (embedding cumulative pacing timestamps & matched Q&A defense notes into speaker notes, and emitting evidence map, triage log & Q&A pack; add `--backup-divider` if an explicit backup section divider slide is desired within slide limits):
+3. **Build editable `.pptx` + evidence map + triage log + Q&A defense pack** (add `--backup-divider` if a backup section divider fits within slide limits):
 
 ```bash
-python <SKILL_DIR>/scripts/build_deck.py \
-  --spec <WORK_DIR>/talk_plan.json \
-  --template <TARGET_TEMPLATE_PPTX> \
-  --out-pptx <OUTPUT_DIR>/presentation.pptx \
-  --out-evidence <OUTPUT_DIR>/slide_evidence_map.json \
-  --out-triage <OUTPUT_DIR>/selection_triage_log.json \
-  --out-qa <OUTPUT_DIR>/qa_defense_pack.json
+python3 "$SKILL_DIR"/scripts/build_deck.py \
+  --spec /app/work/talk_plan.json \
+  --template /input/<template.pptx> \
+  --out-pptx /app/output/presentation.pptx \
+  --out-evidence /app/output/slide_evidence_map.json \
+  --out-triage /app/output/selection_triage_log.json \
+  --out-qa /app/output/qa_defense_pack.json
 ```
 
-### Step 5B — Mode B: Surgical Audience / Pacing Revision on an Existing Deck
-When starting from an existing `.pptx` deck, apply targeted edits (`update_title`, `update_bullets`, `replace_text`, `update_notes`, `replace_image`, `add_image`, `update_table_cell`, `insert_slide`, `add_citation_strip`, `delete_slide`, `reorder_slides`) with SHA256 changelog provenance:
+#### Mode B: Surgical Audience / Pacing Revision on an Existing Deck
+
+Apply targeted edits (`update_title`, `update_bullets`, `replace_text`, `update_notes`, `replace_image`, `add_image`, `update_table_cell`, `insert_slide`, `add_citation_strip`, `delete_slide`, `reorder_slides`) with SHA256 changelog:
 
 ```bash
-python <SKILL_DIR>/scripts/edit_pptx.py \
-  --input-pptx <STARTING_PPTX> \
-  --ops <WORK_DIR>/edit_ops.json \
-  --out-pptx <OUTPUT_DIR>/presentation.pptx \
-  --out-changelog <OUTPUT_DIR>/change_log.json
+python3 "$SKILL_DIR"/scripts/edit_pptx.py \
+  --input-pptx /input/<starting.pptx> \
+  --ops /app/work/edit_ops.json \
+  --out-pptx /app/output/presentation.pptx \
+  --out-changelog /app/output/change_log.json
 ```
 
-### Step 6 — Render PDF/PNG Previews & Run 15-Point Pacing + Template Audit
+### Step 3: Render PDF/PNG Previews & Run 15-Point Pacing + Template Audit
+
 ```bash
-python <SKILL_DIR>/scripts/render_and_audit_pptx.py \
-  --pptx <OUTPUT_DIR>/presentation.pptx \
-  --template <TARGET_TEMPLATE_PPTX> \
-  --out-pdf <OUTPUT_DIR>/presentation.pdf \
-  --out-png-dir <OUTPUT_DIR>/slides_png \
-  --evidence-map <OUTPUT_DIR>/slide_evidence_map.json \
-  --qa-pack <OUTPUT_DIR>/qa_defense_pack.json \
-  --triage-log <OUTPUT_DIR>/selection_triage_log.json \
-  --out-audit <OUTPUT_DIR>/pptx_audit.json
+python3 "$SKILL_DIR"/scripts/render_and_audit_pptx.py \
+  --pptx /app/output/presentation.pptx \
+  --template /input/<template.pptx> \
+  --out-pdf /app/output/presentation.pdf \
+  --out-png-dir /app/output/slides_png \
+  --evidence-map /app/output/slide_evidence_map.json \
+  --qa-pack /app/output/qa_defense_pack.json \
+  --triage-log /app/output/selection_triage_log.json \
+  --out-audit /app/output/pptx_audit.json
 ```
 
-### Step 7 — Assemble Contract-Safe `result.json`
+Inspect `/app/output/pptx_audit.json` **and** rendered `/app/output/slides_png/*.png` to verify zero out-of-bounds/collapsed shapes, zero distorted figures, pacing budget compliance, non-duplicative notes, and clean visual hierarchy; refine any `FAIL` or rough slides and re-run Step 3. (Report `SKIPPED` honestly if LibreOffice is absent.)
+
+### Step 4: Assemble Contract-Safe `/app/output/result.json`
+
 ```bash
-python <SKILL_DIR>/scripts/build_result_json.py \
-  --case-json <CASE_JSON> \
+python3 "$SKILL_DIR"/scripts/build_result_json.py \
+  --case-json /input/case.json \
   --status completed \
   --summary "<Truthful summary of audience/duration organization, main+backup split, Q&A defense & audit status>" \
-  --editable-source <OUTPUT_DIR>/presentation.pptx \
-  --export-file <OUTPUT_DIR>/presentation.pdf \
-  --pacing-plan-json <OUTPUT_DIR>/pacing_plan.json \
-  --evidence-map-json <OUTPUT_DIR>/slide_evidence_map.json \
-  --triage-log-json <OUTPUT_DIR>/selection_triage_log.json \
-  --qa-pack-json <OUTPUT_DIR>/qa_defense_pack.json \
-  --audit-json <OUTPUT_DIR>/pptx_audit.json \
-  --out <OUTPUT_DIR>/result.json
+  --editable-source /app/output/presentation.pptx \
+  --export-file /app/output/presentation.pdf \
+  --pacing-plan-json /app/output/pacing_plan.json \
+  --evidence-map-json /app/output/slide_evidence_map.json \
+  --triage-log-json /app/output/selection_triage_log.json \
+  --qa-pack-json /app/output/qa_defense_pack.json \
+  --audit-json /app/output/pptx_audit.json \
+  --out /app/output/result.json
 ```
-*(Omit `--export-file <pdf>` if LibreOffice is absent on the host; never list a non-existent file.)*
+*(Omit optional flags whose files were not generated; never declare a non-existent file.)*
 
----
-
-## Non-Negotiable Quality Gates
-1. **Audience & Time-Budget Fit**: Main slides must align with `duration_minutes * 60` within ±15% and match the audience's prior knowledge; backup slides carry `0` main-clock seconds and all content trade-offs are recorded in `selection_triage_log.json`.
-2. **Evidence-Strength Calibration & Zero Overclaiming**: Every claim carries `evidence_strength` and verbatim source numbers/figures; never escalate correlation/simulation into absolute proof.
-3. **4-Axis Q&A Defense Closure**: Prepare consistent spoken defenses for `mechanism`, `data_stats`, `baselines`, and `limitations_scope` linked directly to main or backup slides.
-4. **Template Inheritance & Honest Rendering**: Inherit `a:clrScheme`, `a:fontScheme` (+ CJK fallback), WCAG header contrast, and footer safe zones; verify PDF/PNG rendering via LibreOffice when installed and mark `SKIPPED` honestly when absent.
-
-## Reference Guides
+## References
 - [references/presentation_organization_rules.md](references/presentation_organization_rules.md) — Goal-first design, main vs. backup triage, evidence calibration & Q&A structure.
 - [references/audience_pacing_matrix.json](references/audience_pacing_matrix.json) — Section weights, speaking rates, jargon policies & overclaim lexicon for 5 audience types.
 - [references/talk_plan_template.json](references/talk_plan_template.json) — Canonical `talk_plan.json` schema.
