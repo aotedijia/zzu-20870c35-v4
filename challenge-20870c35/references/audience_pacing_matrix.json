@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0.0",
+  "speaking_rate": {
+    "en_words_per_min": 130,
+    "zh_chars_per_min": 225,
+    "notes_to_speech_ratio_min": 0.25,
+    "notes_to_speech_ratio_max": 1.15
+  },
+  "audience_profiles": {
+    "group_meeting": {
+      "label": "Lab Group Meeting / Progress Review",
+      "prior_knowledge": "high_domain",
+      "seconds_per_slide": [55, 80],
+      "jargon_policy": "Domain shorthand permitted; define only new custom metrics or code parameters.",
+      "section_time_weights": {
+        "opening_problem": 0.12,
+        "method_setup": 0.30,
+        "results_evidence": 0.38,
+        "limitations_next_steps": 0.20
+      },
+      "priority_qa_axes": ["method_debug", "data_stats", "baselines", "limitations_scope"],
+      "triage_rule": "Keep failure cases, error bars, experimental setups, and next-week action items in main deck; move lengthy literature background to backup."
+    },
+    "peer_conference": {
+      "label": "Peer Conference Technical Talk",
+      "prior_knowledge": "high_domain",
+      "seconds_per_slide": [45, 65],
+      "jargon_policy": "Standard field terminology permitted; define novel method terms on first slide.",
+      "section_time_weights": {
+        "opening_problem": 0.18,
+        "method_setup": 0.25,
+        "results_evidence": 0.42,
+        "limitations_next_steps": 0.15
+      },
+      "priority_qa_axes": ["mechanism", "baselines", "data_stats", "limitations_scope"],
+      "triage_rule": "Lead with crisp research gap and headline quantitative gain; keep key ablations in main deck and push secondary hyperparameter tables to backup slides."
+    },
+    "thesis_defense": {
+      "label": "Thesis / Proposal / Mid-Term Defense",
+      "prior_knowledge": "mixed_committee",
+      "seconds_per_slide": [60, 85],
+      "jargon_policy": "Define sub-field acronyms clearly for committee members outside the narrow sub-topic.",
+      "section_time_weights": {
+        "opening_problem": 0.20,
+        "method_setup": 0.25,
+        "results_evidence": 0.35,
+        "limitations_next_steps": 0.20
+      },
+      "priority_qa_axes": ["mechanism", "data_stats", "baselines", "limitations_scope"],
+      "triage_rule": "Emphasize novelty claim boundaries, methodological rigor, statistical validity, and explicit scope limitations."
+    },
+    "grant_review": {
+      "label": "Grant / Funding Panel Review",
+      "prior_knowledge": "broad_panel",
+      "seconds_per_slide": [40, 60],
+      "jargon_policy": "Minimize sub-field jargon; translate metrics into concrete scientific or practical impact.",
+      "section_time_weights": {
+        "opening_problem": 0.25,
+        "method_setup": 0.20,
+        "results_evidence": 0.35,
+        "limitations_next_steps": 0.20
+      },
+      "priority_qa_axes": ["baselines", "data_stats", "mechanism", "limitations_scope"],
+      "triage_rule": "Front-load problem significance, feasibility proof, quantitative milestones, and risk mitigation; move mathematical derivations to backup slides."
+    },
+    "interdisciplinary": {
+      "label": "Interdisciplinary / General Scientific Seminar",
+      "prior_knowledge": "low_to_medium_domain",
+      "seconds_per_slide": [55, 75],
+      "jargon_policy": "Explain every domain-specific term and unit using intuitive analogies before showing plots.",
+      "section_time_weights": {
+        "opening_problem": 0.30,
+        "method_setup": 0.22,
+        "results_evidence": 0.33,
+        "limitations_next_steps": 0.15
+      },
+      "priority_qa_axes": ["mechanism", "limitations_scope", "data_stats", "baselines"],
+      "triage_rule": "Maximize intuitive motivation and visual clarity; keep only 1-2 headline figures in main deck and defer technical equations to backup slides."
+    }
+  },
+  "evidence_strength_levels": [
+    "direct_quantitative",
+    "ablation_or_control",
+    "mechanistic_inference",
+    "contextual_background",
+    "limitation_boundary"
+  ],
+  "overclaim_phrases": [
+    "proves conclusively",
+    "definitively proves",
+    "guarantees",
+    "universally outperforms",
+    "eliminates all",
+    "100% accurate",
+    "completely solves",
+    "绝对最优",
+    "彻底解决",
+    "完全消除",
+    "必然证明"
+  ],
+  "density_limits": {
+    "max_bullets_per_slide": 5,
+    "max_words_per_bullet": 22,
+    "max_title_chars": 76,
+    "max_notes_slide_jaccard": 0.62,
+    "time_budget_tolerance_pct": 0.15
+  },
+  "fallback_theme": {
+    "primary": "#1E3A8A",
+    "accent": "#0072B2",
+    "highlight": "#D55E00",
+    "positive": "#009E73",
+    "text_dark": "#0F172A",
+    "text_muted": "#475569",
+    "surface_light": "#F8FAFC",
+    "border": "#CBD5E1",
+    "white": "#FFFFFF"
+  }
+}

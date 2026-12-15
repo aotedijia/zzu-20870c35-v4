@@ -1,0 +1,51 @@
+{
+  "_example_notice": "ILLUSTRATIVE SYNTHETIC EXAMPLE OUTPUT — NOT A FORMAL BENCHMARK RESULT. Shows expected result.json schema with pacing_plan, triage_log, qa_defense_pack, and 15-point audit.",
+  "schema_version": "1.2.0",
+  "case_id": "SYNTHETIC_DEMO_GRANT_5MIN",
+  "status": "completed",
+  "generated_at_utc": "2026-01-01T00:00:00+00:00",
+  "summary": "[Synthetic Example] Organized 5-min grant review talk (4 main slides = 300s + 1 Q&A backup slide) with 4-axis Q&A defense pack and 15-point audit PASS.",
+  "editable_source": [
+    {"path": "/app/output/presentation.pptx", "exists": true, "bytes": 46210, "sha256": "<computed_at_runtime_sha256>"}
+  ],
+  "exports": [
+    {"path": "/app/output/presentation.pdf", "exists": true, "bytes": 112400, "sha256": "<computed_at_runtime_sha256>"}
+  ],
+  "slide_evidence_map": "/app/output/slide_evidence_map.json",
+  "sources": [
+    {"id": "S1", "file": "sample_paper.md", "notes": "Synthetic demonstration manuscript"}
+  ],
+  "organization_and_pacing": {
+    "pacing_plan_path": "/app/output/pacing_plan.json",
+    "audience_profile": "grant_review",
+    "duration_minutes": 5.0,
+    "main_slide_count": 4,
+    "backup_slide_count": 1,
+    "triage_log_path": "/app/output/selection_triage_log.json",
+    "triage_decision_count": 5,
+    "qa_defense_pack_path": "/app/output/qa_defense_pack.json",
+    "qa_axes_covered": ["baselines", "data_stats", "limitations_scope", "mechanism"]
+  },
+  "provenance_and_changes": {
+    "evidence_map_path": "/app/output/slide_evidence_map.json",
+    "mapped_slide_count": 5,
+    "change_log_path": null,
+    "change_log_summary": null
+  },
+  "audit_summary": {
+    "audit_path": "/app/output/pptx_audit.json",
+    "overall_status": "PASS",
+    "checks": {
+      "pptx_valid_openable": "PASS",
+      "template_master_inheritance": "PASS",
+      "batch_consistency_check": "PASS",
+      "wcag_color_contrast": "PASS",
+      "pacing_and_qa_closure": "PASS",
+      "pdf_export_sanity": "PASS",
+      "png_visual_sanity": "PASS"
+    }
+  },
+  "uncertainties": [
+    "All values in this file are synthetic illustrative examples."
+  ]
+}

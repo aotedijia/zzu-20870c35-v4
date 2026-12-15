@@ -1,0 +1,17 @@
+{
+  "_example_notice": "ILLUSTRATIVE SYNTHETIC EXAMPLE OUTPUT — NOT A FORMAL BENCHMARK RESULT. Shows 4-axis Q&A defense pack emitted by build_deck.py --out-qa.",
+  "schema_version": "1.0.0",
+  "case_id": "SYNTHETIC_DEMO_GRANT_5MIN",
+  "audience": "Grant review panel (5 min pitch + Q&A)",
+  "axes_covered": ["baselines", "data_stats", "limitations_scope", "mechanism"],
+  "qa_items": [
+    {
+      "axis": "mechanism",
+      "anticipated_question": "Does the thermal observer itself add significant MCU heat or latency?",
+      "recommended_response": "No; the 2-state RC observer uses under 1.2% CPU and runs between spectral integration frames.",
+      "supporting_slide": 5,
+      "source_ref": "sample_paper.md Section 2",
+      "boundary_caveat": "Measured in synthetic emulation; hardware profiling is scheduled for Phase 2."
+    }
+  ]
+}

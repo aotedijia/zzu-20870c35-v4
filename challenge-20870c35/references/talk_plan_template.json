@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.2.0",
+  "case_id": "<CASE_ID_FROM_CASE_JSON>",
+  "deck_title": "<Concise presentation title>",
+  "presentation_goal": "<Verifiable goal, e.g., Demonstrate feasibility and clear scope boundaries to a 10-min peer audience>",
+  "audience_type": "peer_conference",
+  "audience": "Peer conference technical session (10 min)",
+  "duration_minutes": 10,
+  "template_pptx": "",
+  "sources": [
+    {"id": "S1", "file": "<exact_input_filename>", "notes": "Primary source manuscript"}
+  ],
+  "triage_decisions": [
+    {"item": "Main quantitative benchmark (Table 1)", "decision": "kept_main", "target_slide": 3, "reason": "Directly proves headline goal within 10-min budget"},
+    {"item": "Hyperparameter sensitivity sweep", "decision": "moved_backup", "target_slide": 5, "reason": "Useful for Q&A without crowding 10-min main arc"},
+    {"item": "Extended related work survey", "decision": "omitted", "target_slide": null, "reason": "Peer audience already knows baseline literature"}
+  ],
+  "slides": [
+    {
+      "deck_tier": "main",
+      "section": "title",
+      "narrative_role": "title_hook",
+      "layout_type": "title",
+      "allocated_seconds": 35,
+      "evidence_strength": "contextual_background",
+      "title": "<Main Talk Title>",
+      "subtitle": "<Audience / Duration / Context>",
+      "claim": "<One-sentence quantitative headline grounded in source>",
+      "speaker_notes": {
+        "transition": "<Opening hook tailored to audience>",
+        "emphasis": "<State presentation goal upfront>",
+        "qa_backup": "<Source anchor>"
+      },
+      "source_refs": [
+        {"file": "<filename>", "section": "Abstract", "page": 1, "evidence_type": "manuscript"}
+      ]
+    },
+    {
+      "deck_tier": "backup",
+      "section": "backup_qa",
+      "narrative_role": "qa_backup_evidence",
+      "layout_type": "content",
+      "allocated_seconds": 0,
+      "evidence_strength": "ablation_or_control",
+      "title": "Backup: Extended Sensitivity & Baseline Details",
+      "claim": "<Supporting evidence reserved for Q&A>",
+      "bullets": [
+        "<Concise backup point anchored in source>"
+      ],
+      "speaker_notes": {
+        "transition": "<Use only if asked about sensitivity or baseline fairness>",
+        "emphasis": "<Cite exact source table>",
+        "qa_backup": "<Boundary caveat>"
+      },
+      "source_refs": [
+        {"file": "<filename>", "section": "Appendix / Table 2", "evidence_type": "manuscript"}
+      ]
+    }
+  ],
+  "qa_defense_pack": [
+    {
+      "axis": "mechanism",
+      "anticipated_question": "<Likely reviewer question on mechanism>",
+      "recommended_response": "<Concise spoken answer strictly grounded in source>",
+      "supporting_slide": 2,
+      "source_ref": "<filename Section 2>",
+      "boundary_caveat": "<What remains unverified>"
+    },
+    {
+      "axis": "data_stats",
+      "anticipated_question": "<Likely question on sample size or variance>",
+      "recommended_response": "<Exact n / SD / p-value from source>",
+      "supporting_slide": 3,
+      "source_ref": "<filename Table 1>",
+      "boundary_caveat": "<Statistical scope>"
+    },
+    {
+      "axis": "baselines",
+      "anticipated_question": "<Likely question on baseline fairness>",
+      "recommended_response": "<Comparison setup from source>",
+      "supporting_slide": 3,
+      "source_ref": "<filename Section 3>",
+      "boundary_caveat": "<Any untested baseline>"
+    },
+    {
+      "axis": "limitations_scope",
+      "anticipated_question": "<Likely question on generalization or failure cases>",
+      "recommended_response": "<Honest limitation boundary from source>",
+      "supporting_slide": 4,
+      "source_ref": "<filename Section 4>",
+      "boundary_caveat": "<Future validation required>"
+    }
+  ],
+  "uncertainties": [
+    "<Honest list of missing figures, raster-only assets, or scope limits>"
+  ]
+}
