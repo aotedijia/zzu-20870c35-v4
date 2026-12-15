@@ -401,6 +401,22 @@ def pick_layout(prs: Any, sl: Dict[str, Any], has_template: bool) -> Any:
     return layouts[0]
 
 
+def detect_dark_template_bg(prs: Any) -> bool:
+    try:
+        ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main", "p": "http://schemas.openxmlformats.org/presentationml/2006/main"}
+        candidates = [prs.slide_masters[0]._element]
+        if len(prs.slide_layouts) > 1:
+            candidates.append(prs.slide_layouts[1]._element)
+        for el in candidates:
+            srgb = el.find(".//p:bg//a:solidFill/a:srgbClr", ns)
+            if srgb is not None and len(srgb.attrib.get("val", "")) == 6:
+                if relative_luminance("#" + srgb.attrib["val"]) < 0.25:
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def contrast_ratio_hex(h1: str, h2: str) -> float:
     l1, l2 = relative_luminance(h1), relative_luminance(h2)
     hi, lo = max(l1, l2), min(l1, l2)
@@ -442,10 +458,12 @@ def build_presentation(
     has_template = bool(template_path and template_path.exists())
     inherited_theme: Dict[str, str] = {}
     inherited_fonts: Dict[str, str] = {}
+    is_dark_bg = False
     if has_template:
         prs = Presentation(str(template_path))
         clear_existing_slides(prs)
         inherited_theme, inherited_fonts = extract_master_theme_spec(prs)
+        is_dark_bg = detect_dark_template_bg(prs)
         if inherited_theme.get("dk2") or inherited_theme.get("accent1"):
             c_primary_hex = inherited_theme.get("dk2") or inherited_theme["accent1"]
             c_primary = hex_to_rgb(c_primary_hex)
@@ -455,16 +473,20 @@ def build_presentation(
             c_highlight = hex_to_rgb(inherited_theme["accent2"])
         if inherited_theme.get("accent3"):
             c_positive = hex_to_rgb(inherited_theme["accent3"])
-        if inherited_theme.get("dk1"):
+        if is_dark_bg:
+            c_dark = hex_to_rgb("#FFFFFF")
+            c_muted = hex_to_rgb("#CBD5E1")
+        elif inherited_theme.get("dk1"):
             c_dark = hex_to_rgb(inherited_theme["dk1"])
     else:
         prs = Presentation()
         prs.slide_width = Inches(13.333)
         prs.slide_height = Inches(7.5)
 
+    c_tbl_ink = hex_to_rgb("#0F172A")
     c_on_primary = hex_to_rgb(contrast_text_hex(c_primary_hex))
     surface_hex = theme.get("surface_light", "#F8FAFC")
-    c_claim_txt = c_primary if contrast_ratio_hex(c_primary_hex, surface_hex) >= 4.5 else c_dark
+    c_claim_txt = c_primary if contrast_ratio_hex(c_primary_hex, surface_hex) >= 4.5 else c_tbl_ink
     c_primary_ink = ensure_dark_on_light(c_primary)
     c_accent_ink = ensure_dark_on_light(c_accent)
     c_highlight_ink = ensure_dark_on_light(c_highlight)
@@ -543,9 +565,11 @@ def build_presentation(
                 cover_pt = 25.0 if eff_cover_len > 66 else (28.0 if eff_cover_len > 48 else None)
                 for p in slide.shapes.title.text_frame.paragraphs:
                     for r in p.runs:
-                        r.font.name = font_name
+                        bind_run_font(r, font_name)
                         if cover_pt is not None:
                             r.font.size = Pt(cover_pt)
+                        if is_dark_bg:
+                            r.font.color.rgb = c_dark
                 sub_ph = next((ph for ph in slide.placeholders if "SUBTITLE" in str(ph.placeholder_format.type).upper() or ph.placeholder_format.idx == 1), None)
                 if sub_ph is not None and (subtitle_txt or claim_txt):
                     kept_phs.add(sub_ph.placeholder_format.idx)
@@ -555,6 +579,8 @@ def build_presentation(
                         suppress_paragraph_bullet(p)
                         for r in p.runs:
                             bind_run_font(r, font_name)
+                            if is_dark_bg:
+                                r.font.color.rgb = c_muted
                 remove_unused_body_placeholders(slide, kept_phs)
             else:
                 # Clean fallback academic title slide
@@ -613,6 +639,8 @@ def build_presentation(
                         bind_run_font(r, font_name)
                         r.font.size = Pt(t_pt)
                         r.font.bold = True
+                        if is_dark_bg:
+                            r.font.color.rgb = c_dark
                 t_bottom = (slide.shapes.title.top + slide.shapes.title.height) / 914400.0
                 content_top = max(1.25, min(1.85, t_bottom + 0.16))
             else:
@@ -750,6 +778,16 @@ def build_presentation(
                 tbl_h = min(avail_h * (0.64 if bullets else 0.90), row_h_unit * n_r + 0.22)
                 tbl_shape = slide.shapes.add_table(n_r, n_c, Inches(0.55), Inches(content_top), Inches(avail_w), Inches(tbl_h))
                 tbl = tbl_shape.table
+                col_weights = []
+                for ci in range(n_c):
+                    mw = max(
+                        [sum(1.85 if ord(ch) > 0x2E80 else 1.0 for ch in headers_t[ci])]
+                        + [sum(1.85 if ord(ch) > 0x2E80 else 1.0 for ch in str(rd[ci])) for rd in rows_t if ci < len(rd)]
+                    )
+                    col_weights.append(max(4.0, min(32.0, mw)))
+                w_sum = sum(col_weights) or 1.0
+                for ci, cw in enumerate(col_weights):
+                    tbl.columns[ci].width = Inches(avail_w * (cw / w_sum))
 
                 for ci, htxt in enumerate(headers_t):
                     cell = tbl.cell(0, ci)
@@ -759,7 +797,7 @@ def build_presentation(
                     for p in cell.text_frame.paragraphs:
                         p.alignment = PP_ALIGN.CENTER
                         for r in p.runs:
-                            r.font.name = font_name
+                            bind_run_font(r, font_name)
                             r.font.size = Pt(max(10.5, round(cell_pt + 0.5, 1)))
                             r.font.bold = True
                             r.font.color.rgb = c_on_primary
@@ -775,10 +813,10 @@ def build_presentation(
                         for p in cell.text_frame.paragraphs:
                             p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
                             for r in p.runs:
-                                r.font.name = font_name
+                                bind_run_font(r, font_name)
                                 r.font.size = Pt(max(10.0, cell_pt))
                                 r.font.bold = is_hl
-                                r.font.color.rgb = c_dark
+                                r.font.color.rgb = c_tbl_ink
 
                 if bullets:
                     b_top = content_top + tbl_h + 0.18
@@ -815,7 +853,7 @@ def build_presentation(
                     lcard.fill.fore_color.rgb = c_surface
                     lcard.line.color.rgb = c_border
                     tb_l = slide.shapes.add_textbox(Inches(0.72), Inches(content_top + 0.14), Inches(col_w - 0.34), Inches(avail_h - 0.28))
-                    populate_bullets(tb_l.text_frame, left_bullets, font_name, round(14.5 * body_scale, 1), c_dark, subheader=sl.get("left_title", "Key Points"), accent_color=c_accent_ink, box_w_in=col_w - 0.34, box_h_in=avail_h - 0.28)
+                    populate_bullets(tb_l.text_frame, left_bullets, font_name, round(14.5 * body_scale, 1), c_tbl_ink, subheader=sl.get("left_title", "Key Points"), accent_color=c_accent_ink, box_w_in=col_w - 0.34, box_h_in=avail_h - 0.28)
 
                     rx = 0.55 + col_w + 0.36
                     rcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(rx), Inches(content_top), Inches(col_w), Inches(avail_h))
@@ -823,7 +861,7 @@ def build_presentation(
                     rcard.fill.fore_color.rgb = c_surface
                     rcard.line.color.rgb = c_highlight if str(sl.get("section", "")).lower() in {"limitations", "limitation"} else c_border
                     tb_r = slide.shapes.add_textbox(Inches(rx + 0.17), Inches(content_top + 0.14), Inches(col_w - 0.34), Inches(avail_h - 0.28))
-                    populate_bullets(tb_r.text_frame, right_bullets, font_name, round(14.5 * body_scale, 1), c_dark, subheader=sl.get("right_title", "Evidence / Scope"), accent_color=c_highlight_ink if str(sl.get("section", "")).lower() in {"limitations", "limitation"} else c_positive_ink, box_w_in=col_w - 0.34, box_h_in=avail_h - 0.28)
+                    populate_bullets(tb_r.text_frame, right_bullets, font_name, round(14.5 * body_scale, 1), c_tbl_ink, subheader=sl.get("right_title", "Evidence / Scope"), accent_color=c_highlight_ink if str(sl.get("section", "")).lower() in {"limitations", "limitation"} else c_positive_ink, box_w_in=col_w - 0.34, box_h_in=avail_h - 0.28)
 
             else:
                 # Standard bullet content — reuse template body placeholder cleanly below claim banner
