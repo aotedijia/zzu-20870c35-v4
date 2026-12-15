@@ -68,7 +68,6 @@ def build_pacing_plan(
     goal: str,
     min_slides: Optional[int] = None,
     max_slides: Optional[int] = None,
-    exact_slides: Optional[int] = None,
     paper_extracted: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     matrix = load_matrix()
@@ -83,27 +82,19 @@ def build_pacing_plan(
 
     # Adaptive title-slide duration (15-35s) so ultra-short 3-min talks stay balanced
     title_sec = min(35, max(15, int(round(total_sec * 0.12))))
-    if exact_slides is not None:
-        raw_main = max(2, int(exact_slides))
-    else:
-        raw_main = max(4, int(round(total_sec / mid_sps)))
-        if min_slides is not None:
-            raw_main = max(min_slides, raw_main)
-        if max_slides is not None:
-            raw_main = min(max_slides, raw_main)
+    raw_main = max(4, int(round(total_sec / mid_sps)))
+    if min_slides is not None:
+        raw_main = max(min_slides, raw_main)
+    if max_slides is not None:
+        raw_main = min(max_slides, raw_main)
 
     # Recommend 1-3 backup Q&A slides depending on talk length (never counted in main talk clock)
     rec_backup = 1 if duration_minutes <= 6 else (2 if duration_minutes <= 15 else 3)
-    if exact_slides is not None:
-        slide_limit_note = (
-            f"Exact main slide count fixed at {raw_main}; verify whether the prompt's slide count covers main+backup combined before adding {rec_backup} backup slide(s)."
-        )
-    elif max_slides is not None:
-        slide_limit_note = (
-            f"Hard max_slides={max_slides} set for main deck; verify whether prompt's slide limit covers main+backup combined before adding {rec_backup} backup slide(s)."
-        )
-    else:
-        slide_limit_note = None
+    slide_limit_note = (
+        f"Hard max_slides={max_slides} set for main deck; verify whether prompt's slide limit covers main+backup combined before adding {rec_backup} backup slide(s)."
+        if max_slides is not None
+        else None
+    )
 
     weights = prof["section_time_weights"]
     sec_names = list(weights.keys())
@@ -190,7 +181,6 @@ def main() -> int:
     parser.add_argument("--goal", required=True, help="Verifiable presentation objective")
     parser.add_argument("--min-slides", type=int, default=None, help="Optional hard minimum main slide count")
     parser.add_argument("--max-slides", type=int, default=None, help="Optional hard maximum main slide count")
-    parser.add_argument("--exact-slides", type=int, default=None, help="Optional exact fixed main slide count required by the prompt")
     parser.add_argument("--paper-extracted", default="", help="Optional paper_extracted.json for source inventory context")
     parser.add_argument("--out", required=True, help="Output pacing_plan.json path")
     args = parser.parse_args()
@@ -202,7 +192,6 @@ def main() -> int:
         goal=args.goal,
         min_slides=args.min_slides,
         max_slides=args.max_slides,
-        exact_slides=args.exact_slides,
         paper_extracted=paper,
     )
     out_p = Path(args.out)

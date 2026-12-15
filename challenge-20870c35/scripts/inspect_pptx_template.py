@@ -130,17 +130,6 @@ def inspect_pptx(pptx_path: Path) -> Dict[str, Any]:
             else:
                 yield sh
 
-    def _is_pic(sh: Any) -> bool:
-        if getattr(sh, "shape_type", None) == 13:
-            return True
-        if getattr(sh, "shape_type", None) == 14:
-            try:
-                _ = sh.image
-                return True
-            except Exception:
-                return False
-        return False
-
     existing_slides: List[Dict[str, Any]] = []
     fonts_seen = set()
     for s_idx, slide in enumerate(prs.slides, start=1):
@@ -160,7 +149,7 @@ def inspect_pptx(pptx_path: Path) -> Dict[str, Any]:
                     for run in para.runs:
                         if run.font and run.font.name:
                             fonts_seen.add(run.font.name)
-            if _is_pic(sh):
+            if sh.shape_type == 13:
                 img_cnt += 1
             if sh.has_table:
                 tbl_cnt += 1

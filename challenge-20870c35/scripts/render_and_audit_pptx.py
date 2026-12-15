@@ -99,16 +99,13 @@ def convert_pptx_to_pdf(pptx_path: Path, out_pdf: Path) -> Dict[str, Any]:
     if not soffice:
         return {"ok": False, "skipped": True, "reason": "LibreOffice (soffice/libreoffice) not found in PATH."}
     out_pdf.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        proc = subprocess.run(
-            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_pdf.parent), str(pptx_path)],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "backend": soffice, "error": "LibreOffice conversion timed out after 120s."}
+    proc = subprocess.run(
+        [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_pdf.parent), str(pptx_path)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     generated = out_pdf.parent / f"{pptx_path.stem}.pdf"
     if proc.returncode == 0 and generated.exists() and generated.stat().st_size > 200:
         if generated.resolve() != out_pdf.resolve():
@@ -147,13 +144,10 @@ def render_pdf_to_pngs(pdf_path: Path, png_dir: Path, dpi: int = 150) -> Dict[st
         pdftoppm = shutil.which("pdftoppm")
         if pdftoppm:
             pref = png_dir / "slide"
-            try:
-                proc = subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(pref)], capture_output=True, text=True, timeout=60, check=False)
-                if proc.returncode == 0:
-                    paths = [str(p) for p in sorted(png_dir.glob("slide*.png"))]
-                    return {"ok": True, "backend": "pdftoppm", "dpi": dpi, "pngs": paths}
-            except subprocess.TimeoutExpired:
-                return {"ok": False, "error": "pdftoppm timed out after 60s."}
+            proc = subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(pref)], capture_output=True, text=True, timeout=60, check=False)
+            if proc.returncode == 0:
+                paths = [str(p) for p in sorted(png_dir.glob("slide*.png"))]
+                return {"ok": True, "backend": "pdftoppm", "dpi": dpi, "pngs": paths}
         return {"ok": False, "error": str(exc)}
 
 
@@ -212,33 +206,6 @@ def audit_template_inheritance(prs: Any, template_path: Optional[Path]) -> Dict[
     }
 
 
-def is_picture_shape(sh: Any) -> bool:
-    if getattr(sh, "shape_type", None) == 13:
-        return True
-    if getattr(sh, "shape_type", None) == 14:
-        try:
-            _ = sh.image
-            return True
-        except Exception:
-            return False
-    return False
-
-
-def _effective_crop_ar(sh_obj: Any, nat_w: int, nat_h: int) -> float:
-    l_f, r_f, t_f, b_f = 0.0, 0.0, 0.0, 0.0
-    try:
-        a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
-        sr = sh_obj._element.find(f".//{{{a_ns}}}srcRect")
-        if sr is not None:
-            l_f = int(sr.get("l", 0)) / 100000.0
-            r_f = int(sr.get("r", 0)) / 100000.0
-            t_f = int(sr.get("t", 0)) / 100000.0
-            b_f = int(sr.get("b", 0)) / 100000.0
-    except Exception:
-        pass
-    return max(1.0, nat_w * max(0.05, 1.0 - l_f - r_f)) / max(1.0, nat_h * max(0.05, 1.0 - t_f - b_f))
-
-
 def audit_pptx_structure(
     pptx_path: Path,
     template_path: Optional[Path] = None,
@@ -283,6 +250,7 @@ def audit_pptx_structure(
     duplicate_notes_slides = []
     tiny_fonts = []
     out_of_bounds = []
+    collapsed_shapes = []
     overlaps = []
     distorted_images = []
     contrast_warnings = []
@@ -317,11 +285,9 @@ def audit_pptx_structure(
             if l < -tol or t < -tol or (l + w) > sw + tol or (t + h) > sh + tol:
                 out_of_bounds.append(f"Slide {si}: {sh_obj.name}")
             if sh_obj.has_text_frame and sh_obj.text_frame.text.strip():
-                if w < 0.25 * EMU_PER_INCH or h < 0.18 * EMU_PER_INCH:
-                    out_of_bounds.append(f"Slide {si}: {sh_obj.name} (collapsed zero-xfrm {w/EMU_PER_INCH:.2f}x{h/EMU_PER_INCH:.2f}in)")
                 if w < sw * 0.96 and h < sh * 0.90:
                     content_boxes.append((f"text:{sh_obj.name}", l, t, w, h))
-            elif is_picture_shape(sh_obj):
+            elif sh_obj.shape_type == 13:
                 content_boxes.append((f"img:{sh_obj.name}", l, t, w, h))
             elif sh_obj.has_table:
                 content_boxes.append((f"table:{sh_obj.name}", l, t, w, h))
@@ -334,6 +300,8 @@ def audit_pptx_structure(
             if sh_obj.has_text_frame:
                 txt = sh_obj.text_frame.text.strip()
                 if txt:
+                    if w < 0.25 * EMU_PER_INCH or h < 0.18 * EMU_PER_INCH:
+                        collapsed_shapes.append(f"Slide {si}: {sh_obj.name} ({w/EMU_PER_INCH:.2f}x{h/EMU_PER_INCH:.2f}in)")
                     total_text_shapes += 1
                     slide_texts.append(txt)
                     if "click to add" in txt.lower():
@@ -360,12 +328,12 @@ def audit_pptx_structure(
                                 elif cr < thresh:
                                     contrast_warnings.append(f"Slide {si} {sh_obj.name} ({fg_hex} on {bg_hex}, CR={cr} < {thresh})")
 
-            if is_picture_shape(sh_obj):  # PICTURE or Picture Placeholder
+            if sh_obj.shape_type == 13:  # PICTURE
                 try:
                     from PIL import Image  # type: ignore
 
                     with Image.open(io.BytesIO(sh_obj.image.blob)) as im:
-                        nat_ar = _effective_crop_ar(sh_obj, im.size[0], im.size[1])
+                        nat_ar = im.size[0] / max(1, im.size[1])
                     ren_ar = w / max(1.0, h)
                     err_pct = abs(ren_ar - nat_ar) / max(0.01, nat_ar)
                     if err_pct > 0.08:
@@ -441,8 +409,12 @@ def audit_pptx_structure(
         "detail": "All explicit run font sizes >= 9.5pt." if not tiny_fonts else f"Tiny fonts detected: {tiny_fonts[:8]}",
     }
     checks["shape_bounds_overflow"] = {
-        "status": "PASS" if not out_of_bounds else "FAIL",
-        "detail": "All shapes within slide canvas bounds." if not out_of_bounds else f"Out-of-bounds shapes: {out_of_bounds[:8]}",
+        "status": "PASS" if (not out_of_bounds and not collapsed_shapes) else "FAIL",
+        "detail": (
+            "All shapes within slide canvas bounds with non-collapsed geometry."
+            if (not out_of_bounds and not collapsed_shapes)
+            else f"Out-of-bounds: {out_of_bounds[:6]}; Collapsed shapes: {collapsed_shapes[:6]}"
+        ),
     }
     checks["shape_overlap_check"] = {
         "status": "PASS" if not overlaps else "WARN",
@@ -536,7 +508,7 @@ def audit_rendered_pdf_pngs(
                 for i, sl in enumerate(p_prs.slides):
                     all_sh = list(iter_all_shapes(sl.shapes))
                     has_pptx_text = any((s.has_text_frame and s.text_frame.text.strip()) or s.has_table for s in all_sh)
-                    pptx_imgs = sum(1 for s in all_sh if is_picture_shape(s))
+                    pptx_imgs = sum(1 for s in all_sh if s.shape_type == 13)
                     pdf_txt_len = len((doc[i].get_text("text") or "").strip())
                     pdf_img_cnt = len(doc[i].get_images(full=True))
                     if has_pptx_text and pdf_txt_len == 0:

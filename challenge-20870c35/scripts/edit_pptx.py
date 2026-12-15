@@ -38,56 +38,6 @@ def has_cjk(text: str) -> bool:
     return any("\u4e00" <= ch <= "\u9fff" or "\u3000" <= ch <= "\u303f" for ch in text)
 
 
-def set_ph_rect(ph: Any, left: Any = None, top: Any = None, width: Any = None, height: Any = None) -> None:
-    """Safely update placeholder geometry without triggering python-pptx's zero-xfrm teleport bug."""
-    ol, ot, ow, oh = ph.left, ph.top, ph.width, ph.height
-    ph.left = ol if left is None else int(left)
-    ph.top = ot if top is None else int(top)
-    ph.width = ow if width is None else int(width)
-    ph.height = oh if height is None else int(height)
-
-
-def clear_extra_paragraphs(tf: Any) -> None:
-    for p_extra in list(tf.paragraphs)[1:]:
-        el = p_extra._p
-        if el.getparent() is not None:
-            el.getparent().remove(el)
-
-
-def set_run_font(run: Any, font_name: str, bind_ea: bool = False) -> None:
-    run.font.name = font_name
-    if bind_ea or has_cjk(run.text or ""):
-        try:
-            from lxml import etree  # type: ignore
-
-            a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
-            rPr = run._r.get_or_add_rPr()
-            ea_tag = f"{{{a_ns}}}ea"
-            for existing in list(rPr.findall(ea_tag)):
-                rPr.remove(existing)
-            ea = etree.Element(ea_tag)
-            ea.set("typeface", font_name)
-            latin = rPr.find(f"{{{a_ns}}}latin")
-            if latin is not None:
-                latin.addnext(ea)
-            else:
-                rPr.append(ea)
-        except Exception:
-            pass
-
-
-def is_picture_shape(sh: Any) -> bool:
-    if getattr(sh, "shape_type", None) == 13:
-        return True
-    if getattr(sh, "shape_type", None) == 14:
-        try:
-            _ = sh.image
-            return True
-        except Exception:
-            return False
-    return False
-
-
 def pick_edit_font(text_blob: str, fallback: str = "Arial") -> str:
     if not has_cjk(text_blob):
         return fallback
@@ -203,6 +153,32 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
     records: List[Dict[str, Any]] = []
     modified_slides = set()
 
+    def _set_ph_rect(shape: Any, left: Optional[int] = None, top: Optional[int] = None, width: Optional[int] = None, height: Optional[int] = None) -> None:
+        cur_l, cur_t, cur_w, cur_h = int(shape.left), int(shape.top), int(shape.width), int(shape.height)
+        shape.left = cur_l if left is None else int(left)
+        shape.top = cur_t if top is None else int(top)
+        shape.width = cur_w if width is None else int(width)
+        shape.height = cur_h if height is None else int(height)
+
+    def _bind_run_font(run: Any, font_name: str) -> None:
+        from pptx.oxml.ns import qn  # type: ignore
+        from pptx.oxml.xmlchemy import OxmlElement  # type: ignore
+
+        run.font.name = font_name
+        try:
+            rPr = run._r.get_or_add_rPr()
+            ea = rPr.find(qn("a:ea"))
+            if ea is None:
+                ea = OxmlElement("a:ea")
+                latin = rPr.find(qn("a:latin"))
+                if latin is not None:
+                    latin.addnext(ea)
+                else:
+                    rPr.append(ea)
+            ea.set("typeface", font_name)
+        except Exception:
+            pass
+
     def _iter_all_shapes(shapes: Any) -> Any:
         for sh in shapes:
             if getattr(sh, "shape_type", None) == 6 and hasattr(sh, "shapes"):
@@ -226,13 +202,12 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                 else:
                     rec["slide_number"] = sn
                     rec["before"] = target_sh.text_frame.text
-                    clear_extra_paragraphs(target_sh.text_frame)
                     p0 = target_sh.text_frame.paragraphs[0]
                     new_t = str(op["new_title"])
                     if p0.runs:
                         p0.runs[0].text = new_t
                         if has_cjk(new_t):
-                            set_run_font(p0.runs[0], pick_edit_font(new_t, fallback=p0.runs[0].font.name or "Arial"), bind_ea=True)
+                            p0.runs[0].font.name = pick_edit_font(new_t, fallback=p0.runs[0].font.name or "Arial")
                         for extra_r in p0.runs[1:]:
                             extra_r.text = ""
                     else:
@@ -240,7 +215,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                         if has_cjk(new_t):
                             cjk_f = pick_edit_font(new_t, fallback="Arial")
                             for r in p0.runs:
-                                set_run_font(r, cjk_f, bind_ea=True)
+                                r.font.name = cjk_f
                     rec["after"] = target_sh.text_frame.text
                     modified_slides.add(sn)
 
@@ -255,7 +230,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                         s for s in sl.shapes
                         if s.has_text_frame
                         and s != sl.shapes.title
-                        and not s.text_frame.text.strip().startswith(("Source:", "来源：", "Key Claim", "Backup Evidence", "核心结论", "备份证据"))
+                        and not s.text_frame.text.strip().startswith(("Source:", "Key Claim", "Backup Evidence"))
                     ),
                     None,
                 )
@@ -276,29 +251,25 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                             break
                         break
                     fname = pick_edit_font(" ".join(str(b) for b in bullets_list), fallback=fname)
+                    is_ph = bool(getattr(body_sh, "is_placeholder", False))
                     tf.clear()
                     tf.word_wrap = True
-                    is_ph = bool(getattr(body_sh, "is_placeholder", False))
                     for bi, b in enumerate(bullets_list):
                         p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
                         b_s = str(b).strip()
                         if is_ph:
-                            p.text = b_s.lstrip("•▪").strip() if b_s.startswith(("•", "▪")) else b_s
+                            p.text = b_s.lstrip("•▪- ").strip() if b_s.startswith(("• ", "▪ ", "- ")) else b_s
                         else:
                             p.text = f"• {b_s}" if not b_s.startswith(("•", "-", "▪")) else b_s
                         p.space_after = Pt(6)
                         for r in p.runs:
-                            set_run_font(r, fname, bind_ea=True)
+                            _bind_run_font(r, fname)
                             r.font.size = fsize
                     rec["after"] = tf.text[:300]
                     modified_slides.add(sn)
 
         elif action == "replace_text":
             find_s, repl_s = str(op.get("find", "")), str(op.get("replace", ""))
-            if not find_s:
-                rec["status"], rec["error"] = "failed", "replace_text requires a non-empty 'find' string."
-                records.append(rec)
-                continue
             scope_sn = op.get("slide_number")
             hits = 0
             for s_i, sl in enumerate(prs.slides, start=1):
@@ -313,14 +284,14 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                                         if find_s in r.text:
                                             r.text = r.text.replace(find_s, repl_s)
                                             if has_cjk(repl_s):
-                                                set_run_font(r, pick_edit_font(repl_s, fallback=r.font.name or "Arial"), bind_ea=True)
+                                                r.font.name = pick_edit_font(repl_s, fallback=r.font.name or "Arial")
                                             hits += 1
                                 else:
                                     p.text = p.text.replace(find_s, repl_s)
                                     if has_cjk(repl_s):
                                         cjk_f = pick_edit_font(repl_s, fallback="Arial")
                                         for r in p.runs:
-                                            set_run_font(r, cjk_f, bind_ea=True)
+                                            r.font.name = cjk_f
                                     hits += 1
                                 modified_slides.add(s_i)
                     if sh.has_table:
@@ -335,7 +306,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                                                     if find_s in r.text:
                                                         r.text = r.text.replace(find_s, repl_s)
                                                         if has_cjk(repl_s):
-                                                            set_run_font(r, pick_edit_font(repl_s, fallback=r.font.name or "Arial"), bind_ea=True)
+                                                            r.font.name = pick_edit_font(repl_s, fallback=r.font.name or "Arial")
                                                         hits += 1
                                                         cell_hit = True
                                             else:
@@ -353,7 +324,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                                                     if saved_rgb is not None:
                                                         r.font.color.rgb = saved_rgb
                                                     if has_cjk(repl_s):
-                                                        set_run_font(r, pick_edit_font(repl_s, fallback=saved_name or "Arial"), bind_ea=True)
+                                                        r.font.name = pick_edit_font(repl_s, fallback=saved_name or "Arial")
                                                     elif saved_name:
                                                         r.font.name = saved_name
                                                 hits += 1
@@ -364,7 +335,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                                             cjk_f = pick_edit_font(repl_s, fallback="Arial")
                                             for p in cell.text_frame.paragraphs:
                                                 for r in p.runs:
-                                                    set_run_font(r, cjk_f, bind_ea=True)
+                                                    r.font.name = cjk_f
                                         hits += 1
                                     modified_slides.add(s_i)
             if hits == 0:
@@ -392,7 +363,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
             if sl is None or not img_p.exists():
                 rec["status"], rec["error"] = "failed", f"Invalid slide {sn} or missing image {img_p}."
             else:
-                old_pic = next((s for s in sl.shapes if is_picture_shape(s)), None) if action == "replace_image" else None
+                old_pic = next((s for s in sl.shapes if s.shape_type == 13), None) if action == "replace_image" else None
                 if old_pic is not None:
                     from PIL import Image  # type: ignore
 
@@ -453,7 +424,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                         if p0.runs:
                             p0.runs[0].text = new_val
                             if has_cjk(new_val):
-                                set_run_font(p0.runs[0], pick_edit_font(new_val, fallback=p0.runs[0].font.name or "Arial"), bind_ea=True)
+                                p0.runs[0].font.name = pick_edit_font(new_val, fallback=p0.runs[0].font.name or "Arial")
                             for extra_r in p0.runs[1:]:
                                 extra_r.text = ""
                         else:
@@ -461,7 +432,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                             if has_cjk(new_val):
                                 cjk_f = pick_edit_font(new_val, fallback="Arial")
                                 for r in p0.runs:
-                                    set_run_font(r, cjk_f, bind_ea=True)
+                                    r.font.name = cjk_f
                         rec["after"] = cell.text
                         modified_slides.add(sn)
 
@@ -490,7 +461,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                 ins_tpt = 19.0 if eff_tlen > 76 else (21.0 if eff_tlen > 54 else None)
                 for p in sl.shapes.title.text_frame.paragraphs:
                     for r in p.runs:
-                        set_run_font(r, font_name)
+                        r.font.name = font_name
                         if ins_tpt is not None:
                             r.font.size = Pt(ins_tpt)
                 content_top = max(1.25, min(1.85, (sl.shapes.title.top + sl.shapes.title.height) / EMU_PER_INCH + 0.16))
@@ -499,7 +470,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                 p0 = tb_t.text_frame.paragraphs[0]
                 p0.text = title_txt
                 for r in p0.runs:
-                    set_run_font(r, font_name)
+                    r.font.name = font_name
                     r.font.size = Pt(22)
                     r.font.bold = True
 
@@ -521,12 +492,12 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                     p = tf_obj.paragraphs[0] if bi == 0 else tf_obj.add_paragraph()
                     b_s = str(b).strip()
                     if is_ph:
-                        p.text = b_s.lstrip("•▪").strip() if b_s.startswith(("•", "▪")) else b_s
+                        p.text = b_s.lstrip("•▪- ").strip() if b_s.startswith(("• ", "▪ ", "- ")) else b_s
                     else:
                         p.text = f"• {b_s}" if not b_s.startswith(("•", "-", "▪")) else b_s
                     p.space_after = Pt(6)
                     for r in p.runs:
-                        set_run_font(r, font_name, bind_ea=True)
+                        _bind_run_font(r, font_name)
                         r.font.size = Pt(pt_sz)
                         r.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 
@@ -565,7 +536,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                     for p in c.text_frame.paragraphs:
                         p.alignment = PP_ALIGN.CENTER
                         for r in p.runs:
-                            set_run_font(r, font_name)
+                            r.font.name = font_name
                             r.font.size = Pt(cell_pt + 0.5)
                             r.font.bold = True
                             r.font.color.rgb = hdr_txt_rgb
@@ -579,7 +550,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                         for p in c.text_frame.paragraphs:
                             p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
                             for r in p.runs:
-                                set_run_font(r, font_name)
+                                r.font.name = font_name
                                 r.font.size = Pt(cell_pt)
                                 r.font.bold = is_hl
                                 r.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
@@ -596,7 +567,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                     kept.add(body_ph.placeholder_format.idx)
                     max_h = int(max(1.5, content_bottom - (body_ph.top / EMU_PER_INCH)) * EMU_PER_INCH)
                     if body_ph.height > max_h:
-                        set_ph_rect(body_ph, height=max_h)
+                        _set_ph_rect(body_ph, height=max_h)
                     tf = body_ph.text_frame
                     _write_ins_bullets(tf, bullets, 15.0, is_ph=True)
                 else:
@@ -611,7 +582,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                 pc = tb_c.text_frame.paragraphs[0]
                 pc.text = str(op["citation"])
                 for r in pc.runs:
-                    set_run_font(r, font_name)
+                    r.font.name = font_name
                     r.font.size = Pt(10.0)
                     r.font.italic = True
                     r.font.color.rgb = RGBColor(0x47, 0x55, 0x69)
@@ -655,7 +626,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                 p = tb.text_frame.paragraphs[0]
                 p.text = cit_txt
                 for r in p.runs:
-                    set_run_font(r, cit_font)
+                    r.font.name = cit_font
                     r.font.size = Pt(10.0)
                     r.font.italic = True
                     r.font.color.rgb = RGBColor(0x47, 0x55, 0x69)

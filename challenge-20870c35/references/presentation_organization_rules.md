@@ -23,4 +23,4 @@ Every presentation must prepare a structured `qa_defense_pack` covering up to fo
 Each Q&A entry links to a concrete slide number (or backup slide number), a concise spoken defense consistent with on-slide claims, and its exact source anchor.
 
 ## 4. Template Fidelity & Rendered Preview Verification
-Always inherit the supplied `.pptx` template's Slide Master, Layouts, `a:clrScheme`, `a:fontScheme` (+ CJK `<a:ea>` fallback), WCAG contrast headers, and footer safe zones, and verify exported PDF/PNG rendering + pacing closure via `render_and_audit_pptx.py --template <template.pptx> --evidence-map <slide_evidence_map.json> --qa-pack <qa_defense_pack.json> --triage-log <selection_triage_log.json>`.
+Always inherit the supplied `.pptx` template's Slide Master, Layouts, `a:clrScheme`, `a:fontScheme` (+ CJK fallback), WCAG contrast headers, and footer safe zones, and verify exported PDF/PNG rendering + pacing closure via `render_and_audit_pptx.py --template --talk-plan`.

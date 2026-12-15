@@ -23,8 +23,7 @@ def verify_artifact(path_str: str) -> Dict[str, Any]:
     p = Path(path_str)
     if not p.exists():
         return {"path": str(p), "exists": False, "bytes": 0, "sha256": None}
-    sz = p.stat().st_size
-    return {"path": str(p), "exists": True, "non_empty": sz > 0, "bytes": sz, "sha256": sha256_file(p) if sz > 0 else None}
+    return {"path": str(p), "exists": True, "bytes": p.stat().st_size, "sha256": sha256_file(p)}
 
 
 def load_opt_json(path_str: str) -> Any:
@@ -46,7 +45,6 @@ def main() -> int:
     parser.add_argument("--qa-pack-json", default="")
     parser.add_argument("--changelog-json", default="")
     parser.add_argument("--audit-json", default="")
-    parser.add_argument("--extra-fields-json", default="", help="Optional JSON file path or JSON object string for extra case output_contract keys")
     parser.add_argument("--uncertainty", action="append", default=[])
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
@@ -56,7 +54,7 @@ def main() -> int:
 
     editable_records = [verify_artifact(p) for p in args.editable_source]
     export_records = [verify_artifact(p) for p in args.export_file]
-    missing_files = [r["path"] for r in editable_records + export_records if (not r["exists"] or r.get("bytes", 0) <= 0)]
+    missing_files = [r["path"] for r in editable_records + export_records if not r["exists"]]
 
     effective_status = args.status
     if missing_files and effective_status == "completed":
@@ -93,8 +91,8 @@ def main() -> int:
             "pacing_plan_path": args.pacing_plan_json if pacing else None,
             "audience_profile": pacing.get("audience_profile_key") if pacing else (ev_map.get("audience") if ev_map else None),
             "duration_minutes": pacing.get("duration_minutes") if pacing else (ev_map.get("duration_minutes") if ev_map else None),
-            "main_slide_count": ev_map.get("main_slide_count") if ev_map else (triage.get("main_slide_count") if triage else None),
-            "backup_slide_count": ev_map.get("backup_slide_count") if ev_map else (triage.get("backup_slide_count") if triage else None),
+            "main_slide_count": ev_map.get("main_slide_count") if ev_map else None,
+            "backup_slide_count": ev_map.get("backup_slide_count") if ev_map else None,
             "triage_log_path": args.triage_log_json if triage else None,
             "triage_decision_count": len(triage.get("decisions") or []) if triage else None,
             "qa_defense_pack_path": args.qa_pack_json if qa_pack else None,
@@ -113,14 +111,6 @@ def main() -> int:
         },
         "uncertainties": uncertainties,
     }
-
-    if args.extra_fields_json:
-        raw_ef = args.extra_fields_json.strip()
-        ef_obj = json.loads(Path(raw_ef).read_text(encoding="utf-8-sig")) if Path(raw_ef).exists() else json.loads(raw_ef)
-        if isinstance(ef_obj, dict):
-            for ek, ev in ef_obj.items():
-                if ek not in result:
-                    result[ek] = ev
 
     contract = case_data.get("output_contract")
     expected_keys: List[str] = []
